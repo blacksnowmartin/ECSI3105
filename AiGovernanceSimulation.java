@@ -66,7 +66,7 @@ public class AIGovernanceSimulation {
         for (PolicyOption policy : policies) {
             double score = policy.calculateUtilityScore(values);
             System.out.printf("Evaluating '%s' -> Utility Score: %.2f%n", policy.name, score);
-            
+
             if (score > highestScore) {
                 highestScore = score;
                 bestPolicy = policy;
