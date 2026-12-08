@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LingoPulse — Duolingo-Style Mini App</title>
+  <style>
+    :root {
+      --green: #58cc02;
+      --green-dark: #46a302;
+      --blue: #1cb0f6;
+      --red: #ff4b4b;
+      --red-bg: #ffdfe0;
+      --green-bg: #d7ffb8;
+      --border: #e5e5e5;
+      --text: #3c3c3c;
+      --muted: #777;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: #f7f7f7;
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 540px;
+      background: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px;
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 14px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.25s ease;
+    }
+
+    .stats {
+      display: flex;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .xp { color: var(--blue); }
+    .hearts { color: var(--red); }
+
+    h2 { margin: 0 0 8px; font-size: 1.35rem; }
+    .prompt { font-size: 1.15rem; margin: 16px 0 24px; font-weight: 600; }
+
+    .options {
+      display: grid;
+      gap: 12px;
+    }
+
+    .option-btn {
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 600;
+      text-align: left;
+      background: #fff;
+      border: 2px solid var(--border);
+      border-bottom-width: 4px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.05s ease, border-color 0.15s ease;
+    }
+
+    .option-btn:hover { background: #fafafa; }
+    .option-btn.selected {
+      border-color: var(--blue);
+      background: #ddf4ff;
+      color: #0b6996;
+    }
+
+    .footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 2px solid var(--border);
+    }
+
+    .feedback {
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: none;
+    }
+
+    .feedback.correct { display: block; background: var(--green-bg); color: var(--green-dark); }
+    .feedback.wrong { display: block; background: var(--red-bg); color: var(--red); }
+
+    .primary-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #fff;
+      background: var(--green);
+      border: none;
+      border-bottom: 4px solid var(--green-dark);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .primary-btn:disabled {
+      background: #ccc;
+      border-bottom-color: #aaa;
+      cursor: not-allowed;
+    }
+
+    .summary { text-align: center; padding: 32px 12px; }
+    .summary p { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div>
+      <div class="top-bar">
+        <div class="progress-track">
+          <div class="progress-fill" id="progressBar"></div>
+        </div>
+        <div class="stats">
+          <span class="xp" id="xpDisplay">0 XP</span>
+          <span class="hearts" id="heartsDisplay">5 ❤️</span>
+        </div>
+      </div>
+
+      <div id="quizView">
+        <h2>Translate this phrase</h2>
+        <div class="prompt" id="promptText"></div>
+        <div class="options" id="optionsContainer"></div>
+      </div>
+
+      <div id="summaryView" class="summary" style="display: none;">
+        <h2 id="summaryTitle">Lesson Complete!</h2>
+        <p id="summaryText"></p>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="feedback" id="feedbackBox"></div>
+      <button class="primary-btn" id="actionBtn" disabled>Check</button>
+    </div>
+  </div>
+
+  <script>
+    const lessons = [
+      {
+        prompt: '"Habari ya asubuhi" (Swahili)',
+        options: ["Good morning", "Good night", "Thank you", "Where is the bus?"],
+        answer: "Good morning"
+      },
+      {
+        prompt: '"Asante sana" (Swahili)',
+        options: ["Excuse me", "Thank you very much", "I don't understand", "See you tomorrow"],
+        answer: "Thank you very much"
+      },
+      {
+        prompt: '"Maji tafadhali" (Swahili)',
+        options: ["One coffee, please", "Water, please", "How much is this?", "Help me"],
+        answer: "Water, please"
+      }
+    ];
+
+    const storageKey = "lingopulse_xp_v1";
+    let xp = Number(localStorage.getItem(storageKey) || 0);
+    let hearts = 5;
+    let index = 0;
+    let selectedOption = null;
+    let checked = false;
+
+    const xpDisplay = document.getElementById("xpDisplay");
+    const heartsDisplay = document.getElementById("heartsDisplay");
+    const progressBar = document.getElementById("progressBar");
+    const promptText = document.getElementById("promptText");
+    const optionsContainer = document.getElementById("optionsContainer");
+    const feedbackBox = document.getElementById("feedbackBox");
+    const actionBtn = document.getElementById("actionBtn");
+    const quizView = document.getElementById("quizView");
+    const summaryView = document.getElementById("summaryView");
+
+    function updateStats() {
+      xpDisplay.textContent = `${xp} XP`;
+      heartsDisplay.textContent = `${hearts} ❤️`;
+      progressBar.style.width = `${(index / lessons.length) * 100}%`;
+    }
+
+    function renderQuestion() {
+      const current = lessons[index];
+      selectedOption = null;
+      checked = false;
+      feedbackBox.className = "feedback";
+      feedbackBox.textContent = "";
+      actionBtn.textContent = "Check";
+      actionBtn.disabled = true;
+      promptText.textContent = current.prompt;
+      optionsContainer.innerHTML = "";
+
+      current.options.forEach((opt) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = opt;
+        btn.onclick = () => {
+          if (checked) return;
+          selectedOption = opt;
+          document.querySelectorAll(".option-btn").forEach((b) => b.classList.remove("selected"));
+          btn.classList.add("selected");
+          actionBtn.disabled = false;
+        };
+        optionsContainer.appendChild(btn);
+      });
+
+      updateStats();
+    }
+
+    function showSummary(outOfHearts = false) {
+      progressBar.style.width = "100%";
+      quizView.style.display = "none";
+      summaryView.style.display = "block";
+      feedbackBox.className = "feedback";
+
+      document.getElementById("summaryTitle").textContent = outOfHearts
+        ? "Out of Hearts!"
+        : "Lesson Complete!";
+      document.getElementById("summaryText").textContent = `Total XP saved: ${xp} XP`;
+
+      actionBtn.textContent = "Practice Again";
+      actionBtn.disabled = false;
+      checked = true;
+    }
+
+    actionBtn.onclick = () => {
+      if (summaryView.style.display === "block") {
+        hearts = 5;
+        index = 0;
+        summaryView.style.display = "none";
+        quizView.style.display = "block";
+        renderQuestion();
+        return;
+      }
+
+      if (!checked && selectedOption) {
+        checked = true;
+        const correctAnswer = lessons[index].answer;
+        if (selectedOption === correctAnswer) {
+          xp += 10;
+          localStorage.setItem(storageKey, String(xp));
+          feedbackBox.className = "feedback correct";
+          feedbackBox.textContent = "Nice! +10 XP";
+        } else {
+          hearts = Math.max(0, hearts - 1);
+          feedbackBox.className = "feedback wrong";
+          feedbackBox.textContent = `Not quite — answer: "${correctAnswer}"`;
+        }
+        updateStats();
+        actionBtn.textContent = hearts === 0 || index === lessons.length - 1 ? "Finish" : "Continue";
+        return;
+      }
+
+      if (hearts === 0) {
+        showSummary(true);
+        return;
+      }
+
+      index += 1;
+      if (index < lessons.length) {
+        renderQuestion();
+      } else {
+        showSummary(false);
+      }
+    };
+
+    renderQuestion();
+  </script>
+</body>
+</html>
